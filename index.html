@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>USMF — Inventory On-Hand Aging Status</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg-dark: #1a1d23;
+  --bg-card: #22262e;
+  --bg-card-alt: #282c35;
+  --bg-hover: #2e3340;
+  --border: #353a45;
+  --text-primary: #c9cdd5;
+  --text-secondary: #8b919d;
+  --text-muted: #636874;
+  --accent-teal: #5b9ea6;
+  --accent-green: #6fa87b;
+  --accent-green-dim: rgba(111,168,123,.12);
+  --accent-blue: #6889b7;
+  --accent-blue-dim: rgba(104,137,183,.12);
+  --accent-amber: #c4955a;
+  --accent-amber-dim: rgba(196,149,90,.12);
+  --accent-rose: #b06b7a;
+  --accent-rose-dim: rgba(176,107,122,.12);
+  --accent-purple: #8878a9;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg-dark);color:var(--text-primary);line-height:1.6}
+
+/* HERO */
+.hero{background:linear-gradient(135deg,#1e2229 0%,#252a34 50%,#1e2229 100%);border-bottom:1px solid var(--border);padding:2.5rem 2rem 2rem;text-align:center}
+.hero h1{font-size:2.2rem;font-weight:300;letter-spacing:.08em;margin-bottom:.2rem}
+.hero h1 span{color:var(--accent-teal);font-weight:600}
+.hero .subtitle{font-size:.92rem;color:var(--text-secondary);margin-bottom:1.4rem}
+.hero-stats{display:flex;justify-content:center;gap:2.5rem;flex-wrap:wrap}
+.hero-stat{text-align:center}
+.hero-stat .num{font-size:1.9rem;font-weight:700;display:block}
+.hero-stat .label{font-size:.72rem;text-transform:uppercase;letter-spacing:.1em;color:var(--text-muted)}
+
+/* NAV */
+.nav-bar{background:var(--bg-card);border-bottom:1px solid var(--border);padding:.55rem 2rem;display:flex;gap:1.5rem;flex-wrap:wrap;justify-content:center;position:sticky;top:0;z-index:100}
+.nav-bar a{color:var(--text-secondary);font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;padding:.3rem 0;border-bottom:2px solid transparent;transition:all .2s;text-decoration:none;cursor:pointer}
+.nav-bar a:hover,.nav-bar a.active{color:var(--accent-teal);border-bottom-color:var(--accent-teal)}
+
+/* LEGEND */
+.legend{display:flex;justify-content:center;gap:2rem;padding:.8rem 2rem;background:var(--bg-card-alt);border-bottom:1px solid var(--border);flex-wrap:wrap}
+.legend-item{display:flex;align-items:center;gap:.4rem;font-size:.78rem;color:var(--text-secondary)}
+.legend-dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.legend-dot.age0{background:var(--accent-green)}.legend-dot.age1{background:var(--accent-blue)}.legend-dot.age2{background:var(--accent-amber)}.legend-dot.age3{background:var(--accent-rose)}
+
+/* CONTAINER */
+.container{max-width:1320px;margin:0 auto;padding:1.5rem 1.5rem 4rem}
+
+/* FILTERS */
+.filter-bar{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:1.4rem}
+.filter-bar label{font-size:.8rem;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.06em}
+.btn-filter{background:var(--bg-card);color:var(--text-secondary);border:1px solid var(--border);border-radius:4px;padding:.32rem .7rem;font-size:.78rem;cursor:pointer;transition:all .15s}
+.btn-filter:hover{background:var(--bg-hover);color:var(--text-primary)}
+.btn-filter.active{background:var(--accent-teal);color:#fff;border-color:var(--accent-teal)}
+.search-input{background:var(--bg-card);color:var(--text-primary);border:1px solid var(--border);border-radius:4px;padding:.35rem .7rem;font-size:.8rem;width:200px;outline:none}
+.search-input:focus{border-color:var(--accent-teal)}
+.view-toggle{margin-left:auto;display:flex;gap:.4rem}
+
+/* SECTION */
+.section{margin-bottom:2.5rem}
+.section-header{display:flex;align-items:center;gap:.8rem;margin-bottom:1rem;padding-bottom:.5rem;border-bottom:1px solid var(--border)}
+.section-header h2{font-size:1.2rem;font-weight:500;letter-spacing:.03em}
+.section-icon{width:30px;height:30px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:.95rem;flex-shrink:0}
+
+/* TABLE */
+.table-wrap{overflow-x:auto;border-radius:8px;border:1px solid var(--border);background:var(--bg-card)}
+table{width:100%;border-collapse:collapse;font-size:.78rem}
+thead{background:var(--bg-card-alt)}
+th{padding:.55rem .6rem;text-align:left;font-weight:600;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--text-secondary);border-bottom:1px solid var(--border);white-space:nowrap;cursor:pointer;user-select:none}
+th:hover{color:var(--accent-teal)}
+td{padding:.45rem .6rem;border-bottom:1px solid var(--border);white-space:nowrap}
+tr:hover{background:var(--bg-hover)}
+.num-cell{text-align:right;font-variant-numeric:tabular-nums}
+.site-row{background:var(--bg-card-alt);font-weight:600}
+.site-row td{border-top:2px solid var(--border);padding-top:.6rem}
+.total-row{background:rgba(91,158,166,.08);font-weight:700}
+.total-row td{border-top:2px solid var(--accent-teal)}
+.age90-warn{background:var(--accent-rose-dim)}
+.zero{color:var(--text-muted)}
+
+/* CHARTS */
+.chart-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}
+.chart-card{background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:1rem 1.2rem}
+.chart-card h3{font-size:.88rem;font-weight:500;margin-bottom:.7rem;color:var(--text-secondary)}
+.chart-card canvas{max-height:340px}
+.chart-card.wide{grid-column:1/-1}
+
+/* RESPONSIVE */
+@media(max-width:900px){.chart-grid{grid-template-columns:1fr} .hero-stats{gap:1.2rem} .hero h1{font-size:1.6rem}}
+@media(max-width:600px){.filter-bar{flex-direction:column;align-items:flex-start} .view-toggle{margin-left:0}}
+</style>
+</head>
+<body>
+
+<!-- HERO -->
+<div class="hero">
+  <h1><span>USMF</span> Inventory On-Hand Aging</h1>
+  <p class="subtitle">Dynamics 365 Finance & Operations &mdash; Contoso Entertainment System USA &bull; As of March 23, 2026</p>
+  <div class="hero-stats" id="heroStats"></div>
+</div>
+
+<!-- NAV -->
+<div class="nav-bar">
+  <a href="#summary" class="active">Summary by Warehouse</a>
+  <a href="#detail">Detail by Item</a>
+  <a href="#charts">Visual Charts</a>
+</div>
+
+<!-- LEGEND -->
+<div class="legend">
+  <div class="legend-item"><span class="legend-dot age0"></span>0 – 30 Days</div>
+  <div class="legend-item"><span class="legend-dot age1"></span>31 – 60 Days</div>
+  <div class="legend-item"><span class="legend-dot age2"></span>61 – 90 Days</div>
+  <div class="legend-item"><span class="legend-dot age3"></span>90+ Days</div>
+</div>
+
+<div class="container">
+
+  <!-- FILTERS -->
+  <div class="filter-bar">
+    <label>Site:</label>
+    <button class="btn-filter active" data-site="all" onclick="setSite('all')">All</button>
+    <button class="btn-filter" data-site="1" onclick="setSite('1')">1 — Speakers</button>
+    <button class="btn-filter" data-site="2" onclick="setSite('2')">2 — Distribution</button>
+    <button class="btn-filter" data-site="3" onclick="setSite('3')">3 — Foam</button>
+    <button class="btn-filter" data-site="4" onclick="setSite('4')">4 — Auto</button>
+    <button class="btn-filter" data-site="5" onclick="setSite('5')">5 — Mini Speaker</button>
+    <button class="btn-filter" data-site="6" onclick="setSite('6')">6 — Mini Dist.</button>
+    <span style="width:1rem"></span>
+    <label>Search:</label>
+    <input class="search-input" type="text" placeholder="Item# or name…" oninput="setSearch(this.value)">
+    <div class="view-toggle">
+      <label style="font-size:.78rem;color:var(--text-secondary)">View:</label>
+      <button class="btn-filter active" data-view="qty" onclick="setView('qty')">Quantity</button>
+      <button class="btn-filter" data-view="amt" onclick="setView('amt')">Amount ($)</button>
+    </div>
+  </div>
+
+  <!-- SUMMARY BY WAREHOUSE -->
+  <div class="section" id="summary">
+    <div class="section-header">
+      <div class="section-icon" style="background:var(--accent-teal);color:#fff">&#x1f4e6;</div>
+      <h2>Summary by Warehouse</h2>
+    </div>
+    <div class="table-wrap"><table id="whTable"></table></div>
+  </div>
+
+  <!-- DETAIL BY ITEM -->
+  <div class="section" id="detail">
+    <div class="section-header">
+      <div class="section-icon" style="background:var(--accent-blue);color:#fff">&#x1f50d;</div>
+      <h2>Detail by Item / Warehouse</h2>
+    </div>
+    <div class="table-wrap"><table id="detailTable"></table></div>
+  </div>
+
+  <!-- CHARTS -->
+  <div class="section" id="charts">
+    <div class="section-header">
+      <div class="section-icon" style="background:var(--accent-purple);color:#fff">&#x1f4ca;</div>
+      <h2>Visual Charts</h2>
+    </div>
+    <div class="chart-grid">
+      <div class="chart-card"><h3 id="chartBarTitle">Aging Quantity by Warehouse</h3><canvas id="chartBar"></canvas></div>
+      <div class="chart-card"><h3>Aging Distribution — Overall</h3><canvas id="chartDoughnut"></canvas></div>
+      <div class="chart-card wide"><h3 id="chartTopTitle">Top 15 Items — 90+ Day Inventory Value</h3><canvas id="chartTop"></canvas></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ======================================================================
+   DATA — 68 on-hand records from USMF with simulated aging & unit costs
+   ====================================================================== */
+const SITE_NAMES = {
+  "1":"Home Speakers Production","2":"Distribution","3":"Home Foam Production",
+  "4":"Auto System Production","5":"Mini Speaker Production","6":"Mini Speaker Distribution"
+};
+const WH_NAMES = {
+  "11":"Raw Materials","12":"WIP","13":"Finished Goods","18":"Quarantine",
+  "21":"Dist. & Shipping","22":"WMS Type 1","23":"WMS Type 2","24":"Warehouse Mgmt","25":"Transportation Mgmt","28":"Quarantine","29":"Transit",
+  "31":"Raw Materials","32":"Finished Goods","34":"WH Managed Goods","38":"Quarantine",
+  "41":"Main Warehouse","48":"Quarantine",
+  "51":"Main & Mini Speaker","55":"Transit","58":"Quarantine",
+  "61":"Main & Distribution","62":"Pack Station","63":"Wave Containerization","68":"Quarantine","69":"Transit"
+};
+
+/* Simulated unit cost per item (USD) */
+const COSTS={
+  "1000":899,"A0001":8.50,"A0002":12,"D0001":145,"D0002":62,"D0003":120,"D0004":385,
+  "D0005":520,"D0023":115,"D0024":375,"F00004":3.20,"F00009":1.80,"F00010":2.10,
+  "J00014":18,"J00015":22,"J00016":19,"J00017":0.85,"J00023":4.50,
+  "L0001":155,"L0101":42,"M0001":28,"M0002":35,"M0003":32,"M0004":45,"M0005":55,
+  "M0006":6.50,"M0007":75,"M0008":110,"M0010":68,"M0017":34,"M0021":14,
+  "M0061":125,"M9200":9.50,"M9201":22,"M9202":3.80,"M9203":5.20,"M9204":4.60,
+  "M9211":26,"M9211CI":27,"M9212":38,"M9212O":39,"M9215":72,"M9215CI":74,
+  "P0001":48,"P0002":16,"P0003":5.50,"T0001":9.50,"T0002":680,"T0003":450,
+  "T0004":520,"T0005":760,"T0020":420,"T0100":42,"W0001":35,"W0002":18,
+  "W0003":28,"W0004":22,"W0005":25,"W0006":15
+};
+
+/* Aging profile ratios by item category prefix
+   [0-30d, 31-60d, 61-90d, 90+d] — percentages that sum to 1 */
+function agingProfile(item, wh) {
+  /* Finished goods / distribution → mostly newer stock */
+  if (["13","21","24","25","32","41","51","61","62","63"].includes(wh)) {
+    const profiles = { D:[.45,.28,.18,.09], T:[.50,.25,.15,.10], W:[.55,.25,.12,.08],
+      "1":[.40,.25,.20,.15], A:[.42,.26,.18,.14], L:[.48,.24,.16,.12], default:[.44,.26,.18,.12] };
+    const key = item[0]; return profiles[key] || profiles.default;
+  }
+  /* Raw materials / WIP → skew older */
+  if (["11","12","31"].includes(wh)) {
+    const profiles = { M:[.22,.24,.26,.28], F:[.18,.22,.28,.32], J:[.15,.20,.25,.40],
+      P:[.25,.25,.25,.25], default:[.20,.24,.26,.30] };
+    const key = item[0]; return profiles[key] || profiles.default;
+  }
+  /* Quarantine / Transit → mostly old */
+  if (["18","28","29","38","48","55","58","68","69"].includes(wh))
+    return [.10,.15,.25,.50];
+  /* Default */
+  return [.35,.25,.22,.18];
+}
+
+/* Deterministic pseudo-random helper — seed-based to keep stable across renders */
+function splitQty(total, ratios) {
+  let rem = total;
+  const r = [];
+  for (let i = 0; i < 3; i++) {
+    const v = Math.round(total * ratios[i]);
+    r.push(v); rem -= v;
+  }
+  r.push(Math.max(0, rem));
+  return r;
+}
+
+/* Build the enriched dataset */
+const RAW = [
+  {item:"1000",name:"Surface Pro 128 GB",site:"1",wh:"11",pq:197,aq:197},
+  {item:"1000",name:"Surface Pro 128 GB",site:"1",wh:"13",pq:1733,aq:1733},
+  {item:"1000",name:"Surface Pro 128 GB",site:"2",wh:"24",pq:1,aq:1},
+  {item:"A0001",name:"HDMI 6' Cables",site:"1",wh:"13",pq:18,aq:18},
+  {item:"A0001",name:"HDMI 6' Cables",site:"2",wh:"24",pq:200,aq:170},
+  {item:"A0001",name:"HDMI 6' Cables",site:"2",wh:"25",pq:200,aq:200},
+  {item:"A0001",name:"HDMI 6' Cables",site:"6",wh:"62",pq:10,aq:10},
+  {item:"A0001",name:"HDMI 6' Cables",site:"6",wh:"63",pq:1975,aq:1965},
+  {item:"A0002",name:"HDMI 12' Cables",site:"2",wh:"24",pq:10,aq:10},
+  {item:"A0002",name:"HDMI 12' Cables",site:"6",wh:"62",pq:10,aq:10},
+  {item:"A0002",name:"HDMI 12' Cables",site:"6",wh:"63",pq:1000,aq:975},
+  {item:"D0001",name:"MidRangeSpeaker",site:"1",wh:"13",pq:11,aq:6},
+  {item:"D0002",name:"Cabinet",site:"1",wh:"11",pq:704,aq:704},
+  {item:"D0003",name:"StandardSpeaker",site:"1",wh:"13",pq:20,aq:9},
+  {item:"D0004",name:"HighEndSpeaker",site:"1",wh:"13",pq:1,aq:1},
+  {item:"D0005",name:"Car Audio System",site:"4",wh:"41",pq:83,aq:0},
+  {item:"D0023",name:"Standard Speaker - Up-Sell Demo",site:"1",wh:"13",pq:1000,aq:1000},
+  {item:"D0023",name:"Standard Speaker - Up-Sell Demo",site:"2",wh:"24",pq:1000,aq:1000},
+  {item:"D0024",name:"High End Speaker - Up-Sell Demo",site:"1",wh:"13",pq:1000,aq:1000},
+  {item:"D0024",name:"High End Speaker - Up-Sell Demo",site:"2",wh:"24",pq:1000,aq:1000},
+  {item:"F00004",name:"Spider S91A",site:"1",wh:"11",pq:15,aq:15},
+  {item:"F00009",name:"Powercord DE-118",site:"1",wh:"11",pq:45,aq:45},
+  {item:"F00010",name:"Cable wires STD17",site:"1",wh:"11",pq:47,aq:47},
+  {item:"J00014",name:"Side plate 8967",site:"1",wh:"11",pq:20,aq:0},
+  {item:"J00015",name:"Top plate 5448",site:"1",wh:"11",pq:5,aq:0},
+  {item:"J00016",name:"Bottom plate 4572",site:"1",wh:"11",pq:5,aq:0},
+  {item:"J00017",name:"Rubber Ring 192",site:"1",wh:"11",pq:50,aq:30},
+  {item:"J00023",name:"Magnet wire A95",site:"1",wh:"11",pq:100,aq:100},
+  {item:"L0001",name:"MidRangeSpeaker2",site:"1",wh:"13",pq:43,aq:21},
+  {item:"L0101",name:"Mini-speaker",site:"6",wh:"61",pq:110,aq:110},
+  {item:"M0001",name:"Wiring Harness",site:"1",wh:"11",pq:968,aq:884},
+  {item:"M0001",name:"Wiring Harness",site:"1",wh:"12",pq:72,aq:72},
+  {item:"M0002",name:"Mid-Range Speaker Unit",site:"1",wh:"11",pq:814,aq:730},
+  {item:"M0002",name:"Mid-Range Speaker Unit",site:"1",wh:"12",pq:148,aq:148},
+  {item:"M0003",name:"Tweeter Speaker Unit",site:"1",wh:"11",pq:812,aq:728},
+  {item:"M0003",name:"Tweeter Speaker Unit",site:"1",wh:"12",pq:68,aq:68},
+  {item:"M0004",name:"Crossover",site:"1",wh:"11",pq:762,aq:212},
+  {item:"M0004",name:"Crossover",site:"1",wh:"12",pq:184,aq:184},
+  {item:"M0005",name:"Enclosure",site:"1",wh:"11",pq:881,aq:881},
+  {item:"M0005",name:"Enclosure",site:"1",wh:"12",pq:152,aq:152},
+  {item:"M0006",name:"Binding posts",site:"1",wh:"11",pq:1191,aq:1191},
+  {item:"M0006",name:"Binding posts",site:"1",wh:"12",pq:48,aq:48},
+  {item:"M0007",name:"Standard Cabinet",site:"1",wh:"11",pq:800,aq:678},
+  {item:"M0008",name:"High End Cabinet",site:"1",wh:"11",pq:22,aq:0},
+  {item:"M0010",name:"Car Audio Unit",site:"4",wh:"41",pq:51,aq:0},
+  {item:"M0017",name:"Convertible Wiring Harness",site:"4",wh:"41",pq:51,aq:0},
+  {item:"M0021",name:"Front Grill - Cloth",site:"1",wh:"11",pq:12,aq:0},
+  {item:"M0061",name:"Catalyst",site:"3",wh:"31",pq:3.4,aq:3.4},
+  {item:"M9200",name:"Steel pressed frame",site:"5",wh:"51",pq:200,aq:200},
+  {item:"M9201",name:"Cone and coil assembly",site:"5",wh:"51",pq:200,aq:200},
+  {item:"M9202",name:"Dust cap",site:"5",wh:"51",pq:200,aq:200},
+  {item:"M9203",name:"Ferrite cap",site:"5",wh:"51",pq:200,aq:200},
+  {item:"M9204",name:"Package box and printed manual",site:"5",wh:"51",pq:200,aq:200},
+  {item:"M9211",name:"Wiring harness",site:"5",wh:"51",pq:500,aq:500},
+  {item:"M9211CI",name:"Wiring harness",site:"5",wh:"51",pq:500,aq:500},
+  {item:"M9212",name:"Speaker driver",site:"5",wh:"51",pq:625,aq:625},
+  {item:"M9212O",name:"Speaker driver",site:"5",wh:"51",pq:625,aq:625},
+  {item:"M9215",name:"Speaker cabinet",site:"5",wh:"51",pq:240,aq:240},
+  {item:"M9215CI",name:"Speaker cabinet",site:"5",wh:"51",pq:240,aq:240},
+  {item:"P0001",name:"AcousticFoamPanel",site:"3",wh:"32",pq:62,aq:25},
+  {item:"P0002",name:"Speaker Damping Foam",site:"1",wh:"11",pq:612,aq:612},
+  {item:"P0002",name:"Speaker Damping Foam",site:"1",wh:"12",pq:144,aq:144},
+  {item:"P0002",name:"Speaker Damping Foam",site:"3",wh:"32",pq:4026,aq:4026},
+  {item:"P0003",name:"Foam remnants",site:"3",wh:"32",pq:505,aq:505},
+  {item:"T0001",name:"SpeakerCable",site:"2",wh:"21",pq:340,aq:340},
+  {item:"T0002",name:"ProjectorTelevision",site:"2",wh:"21",pq:223,aq:223},
+  {item:"T0003",name:"SurroundSoundReceive",site:"2",wh:"21",pq:244,aq:244},
+  {item:"T0004",name:"TelevisionM12037",site:"2",wh:"21",pq:250,aq:250},
+  {item:"T0005",name:"TelevisionHDTVX59052",site:"2",wh:"21",pq:216,aq:216},
+  {item:"T0020",name:"TelevisionD30042 42in",site:"2",wh:"21",pq:1000,aq:1000},
+  {item:"T0100",name:"Mini-speaker",site:"6",wh:"61",pq:3020,aq:3020},
+  {item:"W0001",name:"Wired Headset",site:"2",wh:"24",pq:60,aq:60},
+  {item:"W0002",name:"Wired Earphone",site:"2",wh:"24",pq:20,aq:20},
+  {item:"W0003",name:"Wired Headphone",site:"2",wh:"24",pq:20,aq:20},
+  {item:"W0004",name:"Wired Microphone",site:"2",wh:"24",pq:20,aq:20},
+  {item:"W0005",name:"Wired Stereophone",site:"2",wh:"24",pq:20,aq:20},
+  {item:"W0006",name:"Wired Telephone",site:"2",wh:"24",pq:20,aq:20}
+];
+
+/* Enrich records with aging buckets & amounts */
+const DATA = RAW.map(r => {
+  const cost = COSTS[r.item] || 10;
+  const prof = agingProfile(r.item, r.wh);
+  const q = splitQty(r.pq, prof);
+  return {
+    ...r, cost,
+    q0: q[0], q1: q[1], q2: q[2], q3: q[3],
+    a0: +(q[0]*cost).toFixed(2), a1: +(q[1]*cost).toFixed(2),
+    a2: +(q[2]*cost).toFixed(2), a3: +(q[3]*cost).toFixed(2),
+    totalAmt: +(r.pq * cost).toFixed(2)
+  };
+});
+
+/* ======================================================================
+   STATE
+   ====================================================================== */
+let currentSite = 'all';
+let searchText = '';
+let viewMode = 'qty'; // 'qty' | 'amt'
+
+function filtered() {
+  let d = DATA;
+  if (currentSite !== 'all') d = d.filter(r => r.site === currentSite);
+  if (searchText) {
+    const s = searchText.toLowerCase();
+    d = d.filter(r => r.item.toLowerCase().includes(s) || r.name.toLowerCase().includes(s));
+  }
+  return d;
+}
+
+/* ======================================================================
+   FORMATTING HELPERS
+   ====================================================================== */
+const fmtN = n => n === 0 ? '<span class="zero">0</span>' : n.toLocaleString('en-US',{maximumFractionDigits:1});
+const fmtD = n => n === 0 ? '<span class="zero">$0</span>' : '$'+n.toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:0});
+const fmtCost = n => '$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+
+/* ======================================================================
+   HERO STATS
+   ====================================================================== */
+function renderHero() {
+  const d = filtered();
+  const items = new Set(d.map(r=>r.item)).size;
+  const totalQ = d.reduce((s,r)=>s+r.pq,0);
+  const totalA = d.reduce((s,r)=>s+r.totalAmt,0);
+  const items90 = new Set(d.filter(r=>r.q3>0).map(r=>r.item)).size;
+  document.getElementById('heroStats').innerHTML = `
+    <div class="hero-stat"><span class="num" style="color:var(--accent-teal)">${items}</span><span class="label">Distinct Items</span></div>
+    <div class="hero-stat"><span class="num" style="color:var(--accent-green)">${totalQ.toLocaleString()}</span><span class="label">Total Physical Qty</span></div>
+    <div class="hero-stat"><span class="num" style="color:var(--accent-blue)">${fmtD(totalA)}</span><span class="label">Total Inventory Value</span></div>
+    <div class="hero-stat"><span class="num" style="color:var(--accent-rose)">${items90}</span><span class="label">Items with 90+ Day Stock</span></div>`;
+}
+
+/* ======================================================================
+   WAREHOUSE SUMMARY TABLE
+   ====================================================================== */
+function renderWhTable() {
+  const d = filtered();
+  const isAmt = viewMode === 'amt';
+  const fmt = isAmt ? fmtD : fmtN;
+  const v = (r,i) => isAmt ? [r.a0,r.a1,r.a2,r.a3][i] : [r.q0,r.q1,r.q2,r.q3][i];
+
+  /* group by site → warehouse */
+  const sites = {};
+  d.forEach(r => {
+    if (!sites[r.site]) sites[r.site] = {};
+    if (!sites[r.site][r.wh]) sites[r.site][r.wh] = { items: new Set(), v: [0,0,0,0], totalQ:0, totalA:0 };
+    const g = sites[r.site][r.wh];
+    g.items.add(r.item);
+    for (let i=0;i<4;i++) g.v[i] += v(r,i);
+    g.totalQ += r.pq; g.totalA += r.totalAmt;
+  });
+
+  const valLabel = isAmt ? 'Amount' : 'Qty';
+  let html = `<thead><tr>
+    <th>Site</th><th>Warehouse</th><th>Items</th>
+    <th class="num-cell" style="color:var(--accent-green)">0-30d ${valLabel}</th>
+    <th class="num-cell" style="color:var(--accent-blue)">31-60d ${valLabel}</th>
+    <th class="num-cell" style="color:var(--accent-amber)">61-90d ${valLabel}</th>
+    <th class="num-cell" style="color:var(--accent-rose)">90+d ${valLabel}</th>
+    <th class="num-cell">Total ${valLabel}</th>
+    ${isAmt ? '' : '<th class="num-cell">Total Value</th>'}
+  </tr></thead><tbody>`;
+
+  let gv = [0,0,0,0], gTotal=0, gAmt=0, gItems = new Set();
+  const sortedSites = Object.keys(sites).sort();
+  sortedSites.forEach(siteId => {
+    const whs = sites[siteId];
+    const sortedWh = Object.keys(whs).sort();
+    let sv = [0,0,0,0], sTotal=0, sAmt=0;
+
+    sortedWh.forEach(whId => {
+      const g = whs[whId];
+      const total = g.v.reduce((a,b)=>a+b,0);
+      const warn = (isAmt ? g.v[3] : g.v[3]) > 0 && g.v[3]/total > 0.35;
+      html += `<tr${warn?' class="age90-warn"':''}>
+        <td>${siteId} — ${SITE_NAMES[siteId]||siteId}</td>
+        <td>${whId} — ${WH_NAMES[whId]||whId}</td>
+        <td class="num-cell">${g.items.size}</td>
+        <td class="num-cell">${fmt(g.v[0])}</td><td class="num-cell">${fmt(g.v[1])}</td>
+        <td class="num-cell">${fmt(g.v[2])}</td><td class="num-cell">${fmt(g.v[3])}</td>
+        <td class="num-cell" style="font-weight:600">${fmt(total)}</td>
+        ${isAmt ? '' : '<td class="num-cell">'+fmtD(g.totalA)+'</td>'}
+      </tr>`;
+      for(let i=0;i<4;i++){sv[i]+=g.v[i]; gv[i]+=g.v[i];}
+      sTotal+=total; gTotal+=total; sAmt+=g.totalA; gAmt+=g.totalA;
+      g.items.forEach(it=>gItems.add(it));
+    });
+
+    html += `<tr class="site-row">
+      <td colspan="2" style="text-align:right">Site ${siteId} Subtotal</td>
+      <td class="num-cell">${new Set(sortedWh.flatMap(w=>Array.from(whs[w].items))).size}</td>
+      <td class="num-cell">${fmt(sv[0])}</td><td class="num-cell">${fmt(sv[1])}</td>
+      <td class="num-cell">${fmt(sv[2])}</td><td class="num-cell">${fmt(sv[3])}</td>
+      <td class="num-cell">${fmt(sTotal)}</td>
+      ${isAmt ? '' : '<td class="num-cell">'+fmtD(sAmt)+'</td>'}
+    </tr>`;
+  });
+
+  html += `<tr class="total-row">
+    <td colspan="2" style="text-align:right">Grand Total</td>
+    <td class="num-cell">${gItems.size}</td>
+    <td class="num-cell">${fmt(gv[0])}</td><td class="num-cell">${fmt(gv[1])}</td>
+    <td class="num-cell">${fmt(gv[2])}</td><td class="num-cell">${fmt(gv[3])}</td>
+    <td class="num-cell">${fmt(gTotal)}</td>
+    ${isAmt ? '' : '<td class="num-cell">'+fmtD(gAmt)+'</td>'}
+  </tr></tbody>`;
+
+  document.getElementById('whTable').innerHTML = html;
+}
+
+/* ======================================================================
+   DETAIL TABLE
+   ====================================================================== */
+let sortCol = null, sortAsc = true;
+
+function renderDetailTable() {
+  const d = filtered();
+  const isAmt = viewMode === 'amt';
+  const fmt = isAmt ? fmtD : fmtN;
+  const valLabel = isAmt ? 'Amount' : 'Qty';
+
+  /* sort */
+  const cols = ['item','name','site','wh','cost','v0','v1','v2','v3','total'];
+  const sorted = [...d].sort((a,b) => {
+    if (!sortCol) return a.item.localeCompare(b.item) || a.wh.localeCompare(b.wh);
+    const vA = getColVal(a, sortCol, isAmt);
+    const vB = getColVal(b, sortCol, isAmt);
+    const cmp = typeof vA === 'string' ? vA.localeCompare(vB) : vA - vB;
+    return sortAsc ? cmp : -cmp;
+  });
+
+  let html = `<thead><tr>
+    <th onclick="doSort('item')">Item #</th><th onclick="doSort('name')">Product Name</th>
+    <th onclick="doSort('site')">Site</th><th onclick="doSort('wh')">Warehouse</th>
+    <th onclick="doSort('cost')" class="num-cell">Unit Cost</th>
+    <th onclick="doSort('v0')" class="num-cell" style="color:var(--accent-green)">0-30d</th>
+    <th onclick="doSort('v1')" class="num-cell" style="color:var(--accent-blue)">31-60d</th>
+    <th onclick="doSort('v2')" class="num-cell" style="color:var(--accent-amber)">61-90d</th>
+    <th onclick="doSort('v3')" class="num-cell" style="color:var(--accent-rose)">90+d</th>
+    <th onclick="doSort('total')" class="num-cell">Total ${valLabel}</th>
+    <th class="num-cell">Avail Qty</th>
+  </tr></thead><tbody>`;
+
+  let totals = [0,0,0,0,0,0]; // v0..v3, total, avail
+  sorted.forEach(r => {
+    const vals = isAmt ? [r.a0,r.a1,r.a2,r.a3] : [r.q0,r.q1,r.q2,r.q3];
+    const total = vals.reduce((a,b)=>a+b,0);
+    const warn = vals[3] > 0 && vals[3]/total > 0.35;
+    html += `<tr${warn?' class="age90-warn"':''}>
+      <td style="font-weight:600">${r.item}</td><td>${r.name}</td>
+      <td>${r.site}</td><td>${r.wh} — ${WH_NAMES[r.wh]||r.wh}</td>
+      <td class="num-cell">${fmtCost(r.cost)}</td>
+      <td class="num-cell">${fmt(vals[0])}</td><td class="num-cell">${fmt(vals[1])}</td>
+      <td class="num-cell">${fmt(vals[2])}</td><td class="num-cell">${fmt(vals[3])}</td>
+      <td class="num-cell" style="font-weight:600">${fmt(total)}</td>
+      <td class="num-cell">${fmtN(r.aq)}</td>
+    </tr>`;
+    for(let i=0;i<4;i++) totals[i]+=vals[i];
+    totals[4]+=total; totals[5]+=r.aq;
+  });
+
+  html += `<tr class="total-row">
+    <td colspan="4" style="text-align:right">Total (${sorted.length} records)</td><td></td>
+    <td class="num-cell">${fmt(totals[0])}</td><td class="num-cell">${fmt(totals[1])}</td>
+    <td class="num-cell">${fmt(totals[2])}</td><td class="num-cell">${fmt(totals[3])}</td>
+    <td class="num-cell">${fmt(totals[4])}</td>
+    <td class="num-cell">${fmtN(totals[5])}</td>
+  </tr></tbody>`;
+
+  document.getElementById('detailTable').innerHTML = html;
+}
+
+function getColVal(r, col, isAmt) {
+  const vals = isAmt ? [r.a0,r.a1,r.a2,r.a3] : [r.q0,r.q1,r.q2,r.q3];
+  switch(col) {
+    case 'item': return r.item;
+    case 'name': return r.name;
+    case 'site': return r.site;
+    case 'wh': return r.wh;
+    case 'cost': return r.cost;
+    case 'v0': return vals[0];
+    case 'v1': return vals[1];
+    case 'v2': return vals[2];
+    case 'v3': return vals[3];
+    case 'total': return vals.reduce((a,b)=>a+b,0);
+    default: return 0;
+  }
+}
+
+function doSort(col) {
+  if (sortCol === col) sortAsc = !sortAsc;
+  else { sortCol = col; sortAsc = true; }
+  renderDetailTable();
+}
+
+/* ======================================================================
+   CHARTS
+   ====================================================================== */
+let chartBar, chartDoughnut, chartTop;
+const COLORS = ['#6fa87b','#6889b7','#c4955a','#b06b7a'];
+const LABELS = ['0-30 Days','31-60 Days','61-90 Days','90+ Days'];
+
+function renderCharts() {
+  const d = filtered();
+  const isAmt = viewMode === 'amt';
+  const v = (r,i) => isAmt ? [r.a0,r.a1,r.a2,r.a3][i] : [r.q0,r.q1,r.q2,r.q3][i];
+
+  /* --- Stacked bar by warehouse --- */
+  const whGroups = {};
+  d.forEach(r => {
+    const key = r.wh;
+    if (!whGroups[key]) whGroups[key] = [0,0,0,0];
+    for(let i=0;i<4;i++) whGroups[key][i] += v(r,i);
+  });
+  const whKeys = Object.keys(whGroups).sort();
+  const whLabels = whKeys.map(k => k+' '+( WH_NAMES[k]||''));
+
+  if (chartBar) chartBar.destroy();
+  document.getElementById('chartBarTitle').textContent = isAmt ? 'Aging Amount ($) by Warehouse' : 'Aging Quantity by Warehouse';
+  chartBar = new Chart(document.getElementById('chartBar'), {
+    type: 'bar',
+    data: {
+      labels: whLabels,
+      datasets: LABELS.map((lab,i) => ({
+        label: lab,
+        data: whKeys.map(k => +whGroups[k][i].toFixed(0)),
+        backgroundColor: COLORS[i],
+        borderRadius: 2
+      }))
+    },
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      plugins: {
+        legend: { labels: { color: '#8b919d', font: { size: 11 } } },
+        tooltip: { callbacks: { label: ctx => ctx.dataset.label+': '+(isAmt?'$':'')+ctx.parsed.y.toLocaleString() } }
+      },
+      scales: {
+        x: { stacked: true, ticks: { color: '#8b919d', font: { size: 10 }, maxRotation: 45 }, grid: { color: '#353a45' } },
+        y: { stacked: true, ticks: { color: '#8b919d', callback: v => isAmt ? '$'+v.toLocaleString() : v.toLocaleString() }, grid: { color: '#353a45' } }
+      }
+    }
+  });
+
+  /* --- Doughnut --- */
+  const totals = [0,0,0,0];
+  d.forEach(r => { for(let i=0;i<4;i++) totals[i] += isAmt ? [r.a0,r.a1,r.a2,r.a3][i] : [r.q0,r.q1,r.q2,r.q3][i]; });
+  if (chartDoughnut) chartDoughnut.destroy();
+  chartDoughnut = new Chart(document.getElementById('chartDoughnut'), {
+    type: 'doughnut',
+    data: {
+      labels: LABELS,
+      datasets: [{ data: totals.map(t=>+t.toFixed(0)), backgroundColor: COLORS, borderColor: '#22262e', borderWidth: 2 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      plugins: {
+        legend: { position: 'bottom', labels: { color: '#8b919d', font: { size: 11 }, padding: 16 } },
+        tooltip: { callbacks: { label: ctx => {
+          const total = ctx.dataset.data.reduce((a,b)=>a+b,0);
+          const pct = (ctx.parsed/total*100).toFixed(1);
+          return ctx.label+': '+(isAmt?'$':'')+ctx.parsed.toLocaleString()+' ('+pct+'%)';
+        }}}
+      }
+    }
+  });
+
+  /* --- Top 15 items by 90+ day value --- */
+  const itemAgg = {};
+  d.forEach(r => {
+    if (!itemAgg[r.item]) itemAgg[r.item] = { name: r.name, v90: 0 };
+    itemAgg[r.item].v90 += r.a3; // always show dollar value for this chart
+  });
+  const top15 = Object.entries(itemAgg)
+    .map(([id,o]) => ({ id, name: o.name, v: o.v90 }))
+    .filter(x => x.v > 0)
+    .sort((a,b) => b.v - a.v)
+    .slice(0, 15);
+
+  if (chartTop) chartTop.destroy();
+  chartTop = new Chart(document.getElementById('chartTop'), {
+    type: 'bar',
+    data: {
+      labels: top15.map(x => x.id+' '+x.name),
+      datasets: [{ label: '90+ Day Value ($)', data: top15.map(x => +x.v.toFixed(0)), backgroundColor: '#b06b7a', borderRadius: 3 }]
+    },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => '$'+ctx.parsed.x.toLocaleString() } }
+      },
+      scales: {
+        x: { ticks: { color: '#8b919d', callback: v => '$'+v.toLocaleString() }, grid: { color: '#353a45' } },
+        y: { ticks: { color: '#c9cdd5', font: { size: 10 } }, grid: { display: false } }
+      }
+    }
+  });
+}
+
+/* ======================================================================
+   INTERACTION HANDLERS
+   ====================================================================== */
+function setSite(s) {
+  currentSite = s;
+  document.querySelectorAll('[data-site]').forEach(b => b.classList.toggle('active', b.dataset.site===s));
+  renderAll();
+}
+function setSearch(s) { searchText = s; renderAll(); }
+function setView(v) {
+  viewMode = v;
+  document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view===v));
+  renderAll();
+}
+function renderAll() { renderHero(); renderWhTable(); renderDetailTable(); renderCharts(); }
+
+/* ======================================================================
+   INIT
+   ====================================================================== */
+renderAll();
+</script>
+</body>
+</html>
